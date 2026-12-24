@@ -15,6 +15,7 @@ A Django-based volunteer management platform that connects **Volunteers**, **NGO
 - [URL Routes Reference](#url-routes-reference)
 - [Prerequisites](#prerequisites)
 - [Installation & Local Setup](#installation--local-setup)
+- [Deploying to Vercel](#deploying-to-vercel)
 - [Creating an Admin Account](#creating-an-admin-account)
 - [Running the Test Suite](#running-the-test-suite)
 - [Media & Static Assets](#media--static-assets)
@@ -79,11 +80,16 @@ Unauthenticated visitors see the marketing/landing page at `/` and can browse pu
 
 ```text
 voluntree2.0/
+├── .env.example                    # Example environment variables for local/production
+├── .gitignore
 ├── README.md
-├── requirements.txt
+├── requirements.txt                # Includes voluntree/requirements.txt
+├── requirements-dev.txt            # Production deps + Selenium testing deps
 └── voluntree/
+    ├── .python-version             # Pins Python 3.12 for Vercel
+    ├── requirements.txt            # Production dependencies (read by Vercel)
     ├── manage.py
-    ├── db.sqlite3                      # Pre-existing SQLite database file
+    ├── db.sqlite3                  # Pre-existing local SQLite database file (ignored in git)
     ├── voluntree/                      # Django project configuration
     │   ├── __init__.py
     │   ├── asgi.py
@@ -154,9 +160,9 @@ voluntree2.0/
 ## Tech Stack
 
 - **Backend**: Python (3.12+ / 3.13; IDE config targets Python 3.13), Django 5.2 (migrations generated with Django 5.2.6 / 5.2.7)
-- **Database**: SQLite (`voluntree/db.sqlite3`)
+- **Database**: SQLite locally (fallback), PostgreSQL (via `DATABASE_URL` + `dj-database-url` + `psycopg[binary]`, e.g. Neon Postgres) in production
 - **Frontend**: Django Templates, vanilla CSS, vanilla JavaScript (no Node.js / npm build pipeline)
-- **Media Handling**: Pillow (required for Django `ImageField` uploads on volunteer avatars, NGO logos, and event banners)
+- **Media Handling**: Pillow (`ImageField` support) + local filesystem in dev, Cloudflare R2 / S3-compatible object storage (`django-storages[s3]`) in production
 - **Testing**: Django `TestCase` / `LiveServerTestCase`, Selenium, `webdriver-manager` (Chrome)
 
 ---
@@ -272,9 +278,9 @@ voluntree2.0/
 | `/admin-panel/ngo-approvals/` | `admin_ngo_approvals` | Admin | Filter & review NGO registrations |
 | `/admin-panel/ngo/<int:ngo_id>/approve/` | `admin_approve_ngo` | Admin (POST) | Approve an NGO |
 | `/admin-panel/ngo/<int:ngo_id>/reject/` | `admin_reject_ngo` | Admin (POST) | Reject/revoke an NGO |
-| `/admin-panel/ngo/<int:ngo_id>/detail/` | `admin_ngo_detail` | Admin | NGO detail route *(template missing — see notes)* |
+| `/admin-panel/ngo/<int:ngo_id>/detail/` | `admin_ngo_detail` | Admin | NGO detail & verification view |
 | `/admin-panel/users/` | `admin_users` | Admin | List & search volunteers |
-| `/admin-panel/user/<int:user_id>/detail/` | `admin_user_detail` | Admin | User detail route *(template missing — see notes)* |
+| `/admin-panel/user/<int:user_id>/detail/` | `admin_user_detail` | Admin | Volunteer detail & registration history |
 | `/admin-panel/user/<int:user_id>/edit/` | `admin_user_edit` | Admin | Placeholder route *(coming soon)* |
 | `/admin-panel/user/<int:user_id>/delete/` | `admin_user_delete` | Admin (POST) | Delete a volunteer user |
 | `/admin-panel/ngos/` | `admin_ngos` | Admin | List & search NGOs |
@@ -287,7 +293,7 @@ voluntree2.0/
 | `/admin-panel/certificates/` | `admin_certificate_approvals` | Admin | Review, search & sort certificate templates |
 | `/admin-panel/certificate/<int:certificate_id>/approve/` | `admin_approve_certificate_action` | Admin (POST) | Approve certificate template |
 | `/admin-panel/certificate/<int:certificate_id>/reject/` | `admin_reject_certificate_action` | Admin (POST) | Reject & delete certificate template |
-| `/admin-panel/certificate/<int:certificate_id>/detail/` | `admin_certificate_detail` | Admin | Certificate detail route *(template missing — see notes)* |
+| `/admin-panel/certificate/<int:certificate_id>/detail/` | `admin_certificate_detail` | Admin | Certificate template & assignment details |
 | `/admin-panel/event/<int:event_id>/certificate/approve/` | `admin_approve_certificate` | Admin (POST) | Legacy certificate approval endpoint (used by `admin_event_detail.html`) |
 | `/admin-panel/event/<int:event_id>/certificate/reject/` | `admin_reject_certificate` | Admin (POST) | Legacy certificate rejection/deletion endpoint (used by `admin_event_detail.html`) |
 | `/admin-panel/settings/` | `admin_settings` | Admin | Update singleton `PlatformSettings` |
@@ -324,13 +330,31 @@ voluntree2.0/
      source venv/bin/activate
      ```
 
-3. **Install dependencies from `requirements.txt`:**
+3. **Install dependencies:**
 
-   ```bash
-   pip install -r requirements.txt
-   ```
+   - Runtime only:
+     ```bash
+     pip install -r requirements.txt
+     ```
+   - Runtime + Selenium browser test tools:
+     ```bash
+     pip install -r requirements-dev.txt
+     ```
 
-4. **Move into the Django project directory and verify setup:**
+4. **Set local environment variable `DEBUG=True`** (defaults to `False` for production safety):
+
+   - **Windows (PowerShell):**
+     ```powershell
+     $env:DEBUG="True"
+     ```
+   - **macOS / Linux:**
+     ```bash
+     export DEBUG=True
+     ```
+
+   *(See [.env.example](.env.example) for all supported environment variables.)*
+
+5. **Move into the Django project directory and verify setup:**
 
    ```bash
    cd voluntree
@@ -338,15 +362,40 @@ voluntree2.0/
    python manage.py migrate
    ```
 
-   *(Note: A pre-populated `voluntree/db.sqlite3` is included in the repository. To start with a fresh database, delete or back up `db.sqlite3` before running `migrate`.)*
+   *(Note: A pre-populated `voluntree/db.sqlite3` may exist locally. Leave `DATABASE_URL` unset to use SQLite, or set `DATABASE_URL` to target PostgreSQL.)*
 
-5. **Run the development server:**
+6. **Run the development server:**
 
    ```bash
    python manage.py runserver
    ```
 
    Open http://127.0.0.1:8000/ in your browser.
+
+---
+
+## Deploying to Vercel
+
+The project is pre-configured for Vercel's native Django runtime (Python 3.12 via `voluntree/.python-version`, `voluntree/requirements.txt`, automatic `collectstatic` into `STATIC_ROOT`, PostgreSQL via `DATABASE_URL`, and Cloudflare R2 / S3-compatible media storage via `django-storages`).
+
+1. **Provision a PostgreSQL database** (e.g., [Neon](https://neon.tech/)) and copy the `DATABASE_URL`.
+2. **Provision a Cloudflare R2 bucket** (or any S3-compatible bucket) for persistent image/PDF uploads:
+   - Create an R2 bucket (e.g., `voluntree-media`) and an API token with read/write permissions for that bucket.
+   - Note your endpoint URL: `https://<ACCOUNT_ID>.r2.cloudflarestorage.com`.
+   - *(Optional)* Enable a public `r2.dev` subdomain or custom domain and set `AWS_S3_CUSTOM_DOMAIN`. If omitted, Django generates temporary signed URLs automatically.
+3. **Run migrations and create your admin user against PostgreSQL:**
+   ```powershell
+   $env:DATABASE_URL="postgresql://..."
+   cd voluntree
+   python manage.py migrate
+   python manage.py createsuperuser
+   python manage.py shell -c "from accounts.models import User; u = User.objects.get(username='YOUR_ADMIN'); u.user_type = 'admin'; u.save()"
+   ```
+4. **Push to GitHub and import into Vercel:**
+   - Set **Root Directory** to `voluntree`.
+   - Confirm Framework Preset detects **Django**.
+   - Add the environment variables from [.env.example](.env.example): `SECRET_KEY`, `DEBUG=False`, `ALLOWED_HOSTS=.vercel.app`, `CSRF_TRUSTED_ORIGINS=https://*.vercel.app`, `DATABASE_URL`, `AWS_STORAGE_BUCKET_NAME`, `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`, `AWS_S3_ENDPOINT_URL`, `AWS_S3_REGION_NAME=auto` (and optional `AWS_S3_CUSTOM_DOMAIN`).
+5. **Deploy** and smoke-test `/`, `/events/`, auth forms, file uploads, and `/admin-panel/dashboard/`.
 
 ---
 
@@ -399,31 +448,28 @@ python manage.py test admin_panel.tests.test_views
 
 ## Media & Static Assets
 
-- **Static files** live under `voluntree/static/` (`css/` and `js/`), served at `/static/` during development (`STATICFILES_DIRS = [os.path.join(BASE_DIR, 'static')]`).
-- **Uploaded media files** are stored under `voluntree/media/` and served at `/media/` only when `DEBUG = True` (see `voluntree/voluntree/urls.py`):
-  - Volunteer profile pictures: `media/profiles/volunteers/`
-  - NGO logos: `media/profiles/ngos/`
-  - NGO verification documents: `media/ngo_documents/`
-  - Event images: `media/events/`
-  - Certificate templates: `media/certificates/templates/`
+- **Static files** live under `voluntree/static/` (`css/` and `js/`), collected into `STATIC_ROOT` (`voluntree/staticfiles/`) on deploy (served automatically by Vercel CDN).
+- **Uploaded media files** use `django-storages[s3]` (Cloudflare R2 or any S3-compatible bucket) whenever `AWS_STORAGE_BUCKET_NAME` is configured, and fall back to local `voluntree/media/` (served at `/media/` when `DEBUG=True`) for local development:
+  - Volunteer profile pictures: `profiles/volunteers/`
+  - NGO logos: `profiles/ngos/`
+  - NGO verification documents: `ngo_documents/`
+  - Event images: `events/`
+  - Certificate templates: `certificates/templates/`
 
 ---
 
 ## Configuration Notes
 
-Current defaults in `voluntree/voluntree/settings.py`:
+`voluntree/voluntree/settings.py` reads configuration from environment variables (see [.env.example](.env.example)):
 
-- `SECRET_KEY`: hardcoded Django development key (replace via environment variable before deploying)
-- `DEBUG`: `True`
-- `ALLOWED_HOSTS`: `[]`
-- `DATABASES`: SQLite (`BASE_DIR / 'db.sqlite3'`)
-- `AUTH_USER_MODEL`: `'accounts.User'`
-- `LOGIN_URL`: `'login'`
-- `LOGIN_REDIRECT_URL`: `'landing'`
-- `LOGOUT_REDIRECT_URL`: `'landing'`
-- `TIME_ZONE`: `'UTC'`
-
-Before any production deployment, move `SECRET_KEY` to an environment variable, set `DEBUG = False`, configure `ALLOWED_HOSTS`, switch to a production database (e.g., PostgreSQL), and serve static/media files through a proper web server or object storage.
+- `SECRET_KEY`: set a strong random key in production (insecure fallback is for local development only)
+- `DEBUG`: defaults to `False` (set `DEBUG=True` locally)
+- `ALLOWED_HOSTS`: comma-separated; defaults to `.vercel.app,localhost,127.0.0.1`
+- `CSRF_TRUSTED_ORIGINS`: comma-separated; defaults to `https://*.vercel.app`
+- `DATABASE_URL`: PostgreSQL URL via `dj-database-url` (`conn_max_age=0`, `ssl_require=True`); falls back to local SQLite when unset
+- `AWS_STORAGE_BUCKET_NAME`, `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`, `AWS_S3_ENDPOINT_URL`, `AWS_S3_REGION_NAME`, optional `AWS_S3_CUSTOM_DOMAIN`: enables Cloudflare R2 / S3-compatible `S3Storage` (`default_acl=None`, `signature_version='s3v4'`, `file_overwrite=False`)
+- `SECURE_PROXY_SSL_HEADER`, `SESSION_COOKIE_SECURE`, `CSRF_COOKIE_SECURE`: enabled automatically when `DEBUG=False`
+- `AUTH_USER_MODEL = 'accounts.User'`, `LOGIN_URL = 'login'`, `LOGIN_REDIRECT_URL = 'landing'`, `LOGOUT_REDIRECT_URL = 'landing'`, `TIME_ZONE = 'UTC'`
 
 ---
 
@@ -431,17 +477,12 @@ Before any production deployment, move `SECRET_KEY` to an environment variable, 
 
 This repository reflects the current state of the application and includes the following items worth knowing before extending or deploying:
 
-- **Missing Admin Detail Templates**: `admin_panel/views.py` references three templates that are not present in `voluntree/admin_panel/templates/admin_panel/`:
-  - `admin_panel/ngo_detail.html` (linked from `admin_event_detail.html`)
-  - `admin_panel/user_detail.html`
-  - `admin_panel/certificate_detail.html`
-  The main list pages (`users.html`, `ngos.html`, `ngo_approvals.html`, `events.html`, `certificate_approvals.html`) link to the public profile and event views instead.
 - **Placeholder Admin Edit Views**: `admin_user_edit`, `admin_ngo_edit`, and `admin_event_edit` display `"Edit functionality coming soon!"` and their links are commented out in the admin templates.
-- **`PlatformSettings` Not Yet Enforced**: Settings saved at `/admin-panel/settings/` are persisted in SQLite, but flags such as `maintenance_mode`, `allow_volunteer_registration`, `require_event_approval`, email triggers, and volunteer min/max limits are not yet enforced by middleware or views.
+- **`PlatformSettings` Not Yet Enforced**: Settings saved at `/admin-panel/settings/` are persisted in the database, but flags such as `maintenance_mode`, `allow_volunteer_registration`, `require_event_approval`, email triggers, and volunteer min/max limits are not yet enforced by middleware or views.
 - **Volunteer Hours Tracking**: `VolunteerProfile.hours_completed` and `events_completed` are stored on the model and summed on the Admin Dashboard, but are not automatically updated when events finish. Note that the dashboard card displays the subtitle `"Completed this month"` while summing all stored hours.
 - **Certificate Rejection Behavior**: Rejecting a certificate in the Admin Panel deletes the `Certificate` record so the NGO must upload a replacement, rather than retaining a record with `status='rejected'`.
 - **Direct POST Parsing in Profile Edits**: `edit_profile_volunteer` and `edit_profile_ngo` update model fields directly from `request.POST` and `request.FILES` without Django `ModelForm` validation.
 - **GET-Triggered Actions**: `user_logout`, `event_register`, `event_withdraw`, `approve_registration`, and `reject_registration` do not restrict the HTTP method to `POST` in the view logic (event/registration buttons do submit POST forms with CSRF tokens, while logout uses a link).
 - **Pagination Templates Only**: Admin list templates include pagination HTML blocks, though the views currently return unpaginated querysets.
-- **Duplicate `BASE_DIR` & Committed Sample Files**: `voluntree/voluntree/settings.py` defines `BASE_DIR` twice at the bottom of the file, and sample uploaded files in `voluntree/media/` plus `voluntree/db.sqlite3` are committed in Git.
+- **Previously Tracked Dev Files**: `.gitignore` excludes `voluntree/db.sqlite3` and `voluntree/media/` for future commits, though previously committed copies remain tracked in Git history until untracked with `git rm --cached`.
 - **PDF Preview Fallback**: `voluntree/static/js/certificates/my_certificates.js` uses native `<object>`/`<iframe>` PDF embedding by default (`useGoogleViewer = false`).

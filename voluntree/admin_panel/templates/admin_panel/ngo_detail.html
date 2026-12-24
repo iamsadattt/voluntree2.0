@@ -1,0 +1,206 @@
+<!-- admin_panel/templates/admin_panel/ngo_detail.html -->
+
+{% extends 'admin_panel/base_admin.html' %}
+{% load static %}
+{% block title %}{{ ngo.organization_name }} - NGO Details{% endblock %}
+
+{% block extra_css %}
+<link rel="stylesheet" href="{% static 'css/admin_panel/admin_event_detail.css' %}">
+{% endblock %}
+
+{% block content %}
+<div class="detail-page">
+    <div class="detail-header">
+        <div>
+            <h1>{{ ngo.organization_name }}</h1>
+            <p class="detail-subtitle">NGO Details &amp; Verification</p>
+        </div>
+        <div class="header-actions">
+            <a href="{% url 'view_ngo_profile' ngo.id %}" class="btn-secondary">Public Profile</a>
+            <a href="{% url 'admin_ngo_approvals' %}" class="btn-secondary">← Back to Approvals</a>
+            <a href="{% url 'admin_ngos' %}" class="btn-secondary">All NGOs</a>
+        </div>
+    </div>
+
+    <!-- Organization Information Card -->
+    <div class="detail-card">
+        <h2 class="card-title">Organization Information</h2>
+        <div class="info-grid">
+            <div class="info-item">
+                <span class="info-label">Account Username:</span>
+                <span class="info-value">@{{ ngo.user.username }}</span>
+            </div>
+            <div class="info-item">
+                <span class="info-label">Registration Number:</span>
+                <span class="info-value">{{ ngo.registration_number }}</span>
+            </div>
+            <div class="info-item">
+                <span class="info-label">Status:</span>
+                <span class="status-badge status-{{ ngo.status }}">{{ ngo.get_status_display }}</span>
+            </div>
+            <div class="info-item">
+                <span class="info-label">Email:</span>
+                <span class="info-value">{{ ngo.email }}</span>
+            </div>
+            <div class="info-item">
+                <span class="info-label">Phone:</span>
+                <span class="info-value">{{ ngo.phone }}</span>
+            </div>
+            <div class="info-item">
+                <span class="info-label">Website:</span>
+                <span class="info-value">
+                    {% if ngo.website %}
+                        <a href="{{ ngo.website }}" target="_blank" rel="noopener">{{ ngo.website }}</a>
+                    {% else %}
+                        Not provided
+                    {% endif %}
+                </span>
+            </div>
+            <div class="info-item">
+                <span class="info-label">Location:</span>
+                <span class="info-value">{{ ngo.city }}, {{ ngo.country }}</span>
+            </div>
+            <div class="info-item">
+                <span class="info-label">Registered:</span>
+                <span class="info-value">{{ ngo.created_at|date:"M d, Y - g:i A" }}</span>
+            </div>
+            {% if ngo.approved_at %}
+            <div class="info-item">
+                <span class="info-label">Approved On:</span>
+                <span class="info-value">{{ ngo.approved_at|date:"M d, Y - g:i A" }}</span>
+            </div>
+            {% endif %}
+        </div>
+    </div>
+
+    {% if ngo.logo %}
+    <div class="detail-card">
+        <h2 class="card-title">Organization Logo</h2>
+        <div class="event-image-container" style="max-width: 240px;">
+            <img src="{{ ngo.logo.url }}" alt="{{ ngo.organization_name }}" class="event-detail-image">
+        </div>
+    </div>
+    {% endif %}
+
+    <!-- Description & Focus Areas -->
+    <div class="detail-card">
+        <h2 class="card-title">About &amp; Address</h2>
+        <p class="description-text">{{ ngo.description }}</p>
+        <div class="info-grid" style="margin-top: 1.5rem;">
+            <div class="info-item">
+                <span class="info-label">Focus Areas:</span>
+                <span class="info-value">{{ ngo.focus_areas|default:"Not provided" }}</span>
+            </div>
+            <div class="info-item">
+                <span class="info-label">Address:</span>
+                <span class="info-value">{{ ngo.address }}</span>
+            </div>
+        </div>
+    </div>
+
+    <!-- Verification & Approval Actions -->
+    <div class="detail-card certificate-card">
+        <h2 class="card-title">Verification &amp; Approval</h2>
+        <div class="certificate-details">
+            {% if ngo.verification_document %}
+            <div class="certificate-file-row">
+                <span class="info-label">Verification Document:</span>
+                <a href="{{ ngo.verification_document.url }}" target="_blank" rel="noopener" class="btn-download">
+                    📄 View / Download Document
+                </a>
+            </div>
+            {% else %}
+            <p class="info-text">No verification document has been uploaded.</p>
+            {% endif %}
+
+            <div class="certificate-actions">
+                <div class="action-buttons-row">
+                    {% if ngo.status == 'pending' %}
+                        <form method="POST" action="{% url 'admin_approve_ngo' ngo.id %}" style="display: inline;">
+                            {% csrf_token %}
+                            <button type="submit" class="btn-approve" onclick="return confirm('Approve {{ ngo.organization_name }}?');">
+                                ✓ Approve NGO
+                            </button>
+                        </form>
+                        <form method="POST" action="{% url 'admin_reject_ngo' ngo.id %}" style="display: inline;">
+                            {% csrf_token %}
+                            <button type="submit" class="btn-reject" onclick="return confirm('Reject {{ ngo.organization_name }}?');">
+                                ✗ Reject NGO
+                            </button>
+                        </form>
+                    {% elif ngo.status == 'approved' %}
+                        <span class="success-message">✓ This NGO is approved and can create events.</span>
+                        <form method="POST" action="{% url 'admin_reject_ngo' ngo.id %}" style="display: inline;">
+                            {% csrf_token %}
+                            <button type="submit" class="btn-reject-small" onclick="return confirm('Revoke approval for {{ ngo.organization_name }}?');">
+                                Revoke Approval
+                            </button>
+                        </form>
+                    {% elif ngo.status == 'rejected' %}
+                        <form method="POST" action="{% url 'admin_approve_ngo' ngo.id %}" style="display: inline;">
+                            {% csrf_token %}
+                            <button type="submit" class="btn-approve" onclick="return confirm('Approve {{ ngo.organization_name }}?');">
+                                ✓ Approve NGO
+                            </button>
+                        </form>
+                    {% endif %}
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Organization Events -->
+    <div class="detail-card">
+        <h2 class="card-title">Events Created ({{ events.count }})</h2>
+        {% if events %}
+        <div class="table-container">
+            <table class="admin-table">
+                <thead>
+                    <tr>
+                        <th>Event Title</th>
+                        <th>Date</th>
+                        <th>Location</th>
+                        <th>Volunteers</th>
+                        <th>Status</th>
+                        <th>Certificate</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for event in events %}
+                    <tr>
+                        <td>
+                            <a href="{% url 'admin_event_detail' event.id %}">{{ event.title }}</a>
+                        </td>
+                        <td>{{ event.date|date:"M d, Y - g:i A" }}</td>
+                        <td>{{ event.location|truncatewords:5 }}</td>
+                        <td>{{ event.get_registered_count }} / {{ event.max_volunteers }}</td>
+                        <td><span class="status-badge status-{{ event.status }}">{{ event.get_status_display }}</span></td>
+                        <td>
+                            {% if event.has_certificate %}
+                                <span class="status-badge status-{{ event.certificate.status }}">
+                                    {{ event.certificate.get_status_display }}
+                                </span>
+                            {% else %}
+                                None
+                            {% endif %}
+                        </td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+        {% else %}
+        <p class="no-data">This organization has not created any events yet.</p>
+        {% endif %}
+    </div>
+
+    <!-- Danger Zone -->
+    <div class="detail-card danger-zone">
+        <p class="danger-text">Deleting this NGO will permanently delete its user account, events, registrations, and certificates. This action cannot be undone.</p>
+        <form method="POST" action="{% url 'admin_ngo_delete' ngo.id %}" onsubmit="return confirm('Are you sure you want to delete {{ ngo.organization_name }}? This action cannot be undone.');">
+            {% csrf_token %}
+            <button type="submit" class="btn-danger">🗑️ Delete NGO</button>
+        </form>
+    </div>
+</div>
+{% endblock %}

@@ -1,0 +1,4 @@
+# Development & automated browser testing dependencies
+-r voluntree/requirements.txt
+selenium>=4.0
+webdriver-manager>=4.0

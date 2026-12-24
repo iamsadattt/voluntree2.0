@@ -1,0 +1,148 @@
+<!-- admin_panel/templates/admin_panel/certificate_detail.html -->
+
+{% extends 'admin_panel/base_admin.html' %}
+{% load static %}
+{% block title %}Certificate - {{ certificate.event.title }}{% endblock %}
+
+{% block extra_css %}
+<link rel="stylesheet" href="{% static 'css/admin_panel/admin_event_detail.css' %}">
+{% endblock %}
+
+{% block content %}
+<div class="detail-page">
+    <div class="detail-header">
+        <div>
+            <h1>{{ certificate.event.title }}</h1>
+            <p class="detail-subtitle">Certificate Template &amp; Assignment Details</p>
+        </div>
+        <div class="header-actions">
+            <a href="{% url 'admin_event_detail' certificate.event.id %}" class="btn-secondary">View Event</a>
+            <a href="{% url 'admin_certificate_approvals' %}" class="btn-secondary">← Back to Certificates</a>
+        </div>
+    </div>
+
+    <!-- Certificate Metadata & Actions -->
+    <div class="detail-card certificate-card">
+        <h2 class="card-title">Certificate Information</h2>
+        <div class="certificate-details">
+            <div class="certificate-status-row">
+                <span class="info-label">Status:</span>
+                <span class="status-badge status-{{ certificate.status }}">{{ certificate.get_status_display }}</span>
+            </div>
+
+            <div class="certificate-file-row">
+                <span class="info-label">Template File:</span>
+                <a href="{{ certificate.certificate_file.url }}" target="_blank" rel="noopener" class="btn-download">
+                    📥 Preview / Download Certificate
+                </a>
+            </div>
+
+            <div class="certificate-info-grid">
+                <div class="info-item">
+                    <span class="info-label">Event:</span>
+                    <span class="info-value">
+                        <a href="{% url 'admin_event_detail' certificate.event.id %}">{{ certificate.event.title }}</a>
+                    </span>
+                </div>
+                <div class="info-item">
+                    <span class="info-label">NGO:</span>
+                    <span class="info-value">
+                        <a href="{% url 'admin_ngo_detail' certificate.event.ngo.id %}">{{ certificate.event.ngo.organization_name }}</a>
+                    </span>
+                </div>
+                <div class="info-item">
+                    <span class="info-label">Event Date:</span>
+                    <span class="info-value">{{ certificate.event.date|date:"F d, Y - g:i A" }}</span>
+                </div>
+                <div class="info-item">
+                    <span class="info-label">Uploaded:</span>
+                    <span class="info-value">{{ certificate.uploaded_at|date:"M d, Y - g:i A" }}</span>
+                </div>
+                {% if certificate.approved_at %}
+                <div class="info-item">
+                    <span class="info-label">Approved:</span>
+                    <span class="info-value">{{ certificate.approved_at|date:"M d, Y - g:i A" }}</span>
+                </div>
+                {% endif %}
+                {% if certificate.rejected_at %}
+                <div class="info-item">
+                    <span class="info-label">Rejected:</span>
+                    <span class="info-value">{{ certificate.rejected_at|date:"M d, Y - g:i A" }}</span>
+                </div>
+                {% endif %}
+                <div class="info-item">
+                    <span class="info-label">Total Assigned:</span>
+                    <span class="info-value">{{ assignments_count }}</span>
+                </div>
+            </div>
+
+            <div class="certificate-actions">
+                {% if certificate.status == 'pending' %}
+                <div class="action-buttons-row">
+                    <form method="POST" action="{% url 'admin_approve_certificate_action' certificate.id %}" style="display: inline;">
+                        {% csrf_token %}
+                        <button type="submit" class="btn-approve" onclick="return confirm('Approve this certificate for {{ certificate.event.title }}?');">
+                            ✓ Approve Certificate
+                        </button>
+                    </form>
+                    <form method="POST" action="{% url 'admin_reject_certificate_action' certificate.id %}" style="display: inline;">
+                        {% csrf_token %}
+                        <button type="submit" class="btn-reject" onclick="return confirm('Reject and delete this certificate? The NGO will need to upload a new one.');">
+                            ✗ Reject &amp; Delete Certificate
+                        </button>
+                    </form>
+                </div>
+                <p class="action-help-text">
+                    ⚠️ Rejecting will permanently delete this certificate record so the NGO must upload a replacement.
+                </p>
+                {% elif certificate.status == 'approved' %}
+                <div class="action-buttons-row">
+                    <span class="success-message">✓ This certificate is approved and can be assigned to volunteers.</span>
+                    <form method="POST" action="{% url 'admin_reject_certificate_action' certificate.id %}" style="display: inline;">
+                        {% csrf_token %}
+                        <button type="submit" class="btn-reject-small" onclick="return confirm('Revoke approval and delete this certificate?');">
+                            Revoke Approval
+                        </button>
+                    </form>
+                </div>
+                {% endif %}
+            </div>
+        </div>
+    </div>
+
+    <!-- Assigned Volunteers -->
+    <div class="detail-card">
+        <h2 class="card-title">Assigned Volunteers ({{ assignments_count }})</h2>
+        {% if assignments %}
+        <div class="table-container">
+            <table class="admin-table">
+                <thead>
+                    <tr>
+                        <th>Volunteer</th>
+                        <th>Email</th>
+                        <th>Phone</th>
+                        <th>Assigned At</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for assignment in assignments %}
+                    <tr>
+                        <td>
+                            <a href="{% url 'admin_user_detail' assignment.volunteer.id %}">
+                                {{ assignment.volunteer.get_full_name|default:assignment.volunteer.username }}
+                            </a>
+                        </td>
+                        <td>{{ assignment.volunteer.email }}</td>
+                        <td>{{ assignment.volunteer.volunteer_profile.phone|default:"N/A" }}</td>
+                        <td>{{ assignment.assigned_at|date:"M d, Y - g:i A" }}</td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+        {% else %}
+        <p class="no-data">This certificate has not been assigned to any volunteers yet.</p>
+        {% endif %}
+    </div>
+</div>
+{% endblock %}

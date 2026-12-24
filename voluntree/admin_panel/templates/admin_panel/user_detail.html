@@ -1,0 +1,160 @@
+<!-- admin_panel/templates/admin_panel/user_detail.html -->
+
+{% extends 'admin_panel/base_admin.html' %}
+{% load static %}
+{% block title %}{{ volunteer.get_full_name|default:volunteer.username }} - Volunteer Details{% endblock %}
+
+{% block extra_css %}
+<link rel="stylesheet" href="{% static 'css/admin_panel/admin_event_detail.css' %}">
+{% endblock %}
+
+{% block content %}
+<div class="detail-page">
+    <div class="detail-header">
+        <div>
+            <h1>{{ volunteer.get_full_name|default:volunteer.username }}</h1>
+            <p class="detail-subtitle">Volunteer Account &amp; Activity</p>
+        </div>
+        <div class="header-actions">
+            <a href="{% url 'view_volunteer_profile' volunteer.id %}" class="btn-secondary">Public Profile</a>
+            <a href="{% url 'admin_users' %}" class="btn-secondary">← Back to Volunteers</a>
+        </div>
+    </div>
+
+    <!-- Profile Summary Card -->
+    <div class="detail-card">
+        <h2 class="card-title">Volunteer Information</h2>
+        <div class="info-grid">
+            <div class="info-item">
+                <span class="info-label">Username:</span>
+                <span class="info-value">@{{ volunteer.username }}</span>
+            </div>
+            <div class="info-item">
+                <span class="info-label">Full Name:</span>
+                <span class="info-value">{{ volunteer.get_full_name|default:"Not provided" }}</span>
+            </div>
+            <div class="info-item">
+                <span class="info-label">Email:</span>
+                <span class="info-value">{{ volunteer.email }}</span>
+            </div>
+            <div class="info-item">
+                <span class="info-label">Phone:</span>
+                <span class="info-value">{{ profile.phone|default:"Not provided" }}</span>
+            </div>
+            <div class="info-item">
+                <span class="info-label">Date of Birth:</span>
+                <span class="info-value">
+                    {% if profile.date_of_birth %}
+                        {{ profile.date_of_birth|date:"F d, Y" }}
+                    {% else %}
+                        Not provided
+                    {% endif %}
+                </span>
+            </div>
+            <div class="info-item">
+                <span class="info-label">Joined:</span>
+                <span class="info-value">{{ volunteer.date_joined|date:"M d, Y - g:i A" }}</span>
+            </div>
+            <div class="info-item">
+                <span class="info-label">Events Completed:</span>
+                <span class="info-value">{{ profile.events_completed }}</span>
+            </div>
+            <div class="info-item">
+                <span class="info-label">Hours Completed:</span>
+                <span class="info-value">{{ profile.hours_completed }}</span>
+            </div>
+            <div class="info-item">
+                <span class="info-label">Availability:</span>
+                <span class="info-value">{{ profile.availability|default:"Not provided" }}</span>
+            </div>
+        </div>
+    </div>
+
+    {% if profile.profile_picture %}
+    <div class="detail-card">
+        <h2 class="card-title">Profile Picture</h2>
+        <div class="event-image-container" style="max-width: 240px;">
+            <img src="{{ profile.profile_picture.url }}" alt="{{ volunteer.username }}" class="event-detail-image">
+        </div>
+    </div>
+    {% endif %}
+
+    <!-- Bio, Skills & Location -->
+    <div class="detail-card">
+        <h2 class="card-title">Profile Details</h2>
+        {% if profile.bio %}
+            <p class="description-text">{{ profile.bio }}</p>
+        {% else %}
+            <p class="info-text">No bio provided.</p>
+        {% endif %}
+        <div class="info-grid" style="margin-top: 1.5rem;">
+            <div class="info-item">
+                <span class="info-label">Skills:</span>
+                <span class="info-value">{{ profile.skills|default:"Not provided" }}</span>
+            </div>
+            <div class="info-item">
+                <span class="info-label">Interests:</span>
+                <span class="info-value">{{ profile.interests|default:"Not provided" }}</span>
+            </div>
+            <div class="info-item">
+                <span class="info-label">Location:</span>
+                <span class="info-value">
+                    {% if profile.city or profile.country %}
+                        {{ profile.city }}{% if profile.city and profile.country %}, {% endif %}{{ profile.country }}
+                    {% else %}
+                        Not provided
+                    {% endif %}
+                </span>
+            </div>
+            <div class="info-item">
+                <span class="info-label">Address:</span>
+                <span class="info-value">{{ profile.address|default:"Not provided" }}</span>
+            </div>
+        </div>
+    </div>
+
+    <!-- Event Registrations -->
+    <div class="detail-card">
+        <h2 class="card-title">Event Registrations ({{ registrations.count }})</h2>
+        {% if registrations %}
+        <div class="table-container">
+            <table class="admin-table">
+                <thead>
+                    <tr>
+                        <th>Event</th>
+                        <th>NGO</th>
+                        <th>Event Date</th>
+                        <th>Applied Date</th>
+                        <th>Status</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for registration in registrations %}
+                    <tr>
+                        <td>
+                            <a href="{% url 'admin_event_detail' registration.event.id %}">{{ registration.event.title }}</a>
+                        </td>
+                        <td>{{ registration.event.ngo.organization_name }}</td>
+                        <td>{{ registration.event.date|date:"M d, Y" }}</td>
+                        <td>{{ registration.applied_at|date:"M d, Y - g:i A" }}</td>
+                        <td><span class="status-badge status-{{ registration.status }}">{{ registration.get_status_display }}</span></td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+        {% else %}
+        <p class="no-data">No event registrations yet.</p>
+        {% endif %}
+    </div>
+
+    <!-- Danger Zone -->
+    <div class="detail-card danger-zone">
+        <p class="danger-text">Deleting this volunteer will remove their profile, event registrations, and certificate assignments. This action cannot be undone.</p>
+        <form method="POST" action="{% url 'admin_user_delete' volunteer.id %}" onsubmit="return confirm('Are you sure you want to delete {{ volunteer.username }}? This action cannot be undone.');">
+            {% csrf_token %}
+            <button type="submit" class="btn-danger">🗑️ Delete Volunteer</button>
+        </form>
+    </div>
+</div>
+{% endblock %}
