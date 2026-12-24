@@ -1,7 +1,0 @@
-# Core runtime dependencies
-Django>=5.2.7,<5.3
-Pillow>=10.0
-
-# End-to-end browser testing dependencies (used by Selenium LiveServerTestCase suites)
-selenium>=4.0
-webdriver-manager>=4.0
